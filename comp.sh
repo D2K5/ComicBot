@@ -1,1 +1,1 @@
-javac -classpath .:./pircbot/pircbot-1.5.0.jar *.java
+javac -Xlint:unchecked -encoding UTF-8 -classpath .:./pircbot/pircbot-1.5.0.jar *.java

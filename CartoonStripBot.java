@@ -15,6 +15,8 @@ $Id: CartoonStripBot.java,v 1.4 2004/02/01 13:19:54 pjm2 Exp $
 */
  
 import java.io.*;
+import java.net.URL;
+import java.net.URLConnection;
 import java.util.*;
 import java.util.regex.*; 
 import org.jibble.pircbot.*;
@@ -29,11 +31,12 @@ public class CartoonStripBot extends PircBot{
     public static final int MAX_QUOTES = 7;
     public static final int MIN_QUOTES = 2;
 
-    public CartoonStripBot(File outputDirectory, String helpString, String channel, String triggers) {
+    public CartoonStripBot(File outputDirectory, String helpString, String channel, String triggers, Properties config) {
         _outputDirectory = outputDirectory;
         _helpString = helpString;
         _channel = channel;
         _triggers = triggers;
+        _config = config;
     }
 
     public void onMessage(String channel, String sender, String login, String hostname, String message) {
@@ -113,16 +116,15 @@ public class CartoonStripBot extends PircBot{
         }
 
         if ((_quotes.size() <= MAX_QUOTES) && (_quotes.size() >= MIN_QUOTES) && found && can_add) {
-            // add the current quote, so that it's always the last thing said
-            // _quotes.add(message);
-            // _senders.add(sender);
-
             // Let's make a cartoon!
             try {
-                //System.out.println(_quotes);
-                //System.out.println(_senders);
                 String result = ComicTest.createCartoonStrip(_outputDirectory, _quotes, _senders, 1);
-                if (result != "false") {
+                if (result != "false" && !result.equals("false")) {
+                    File fileToUpload = new File(_outputDirectory, result);
+
+                    // Upload cartoon via FTP before sending IRC message
+                    uploadToFTP(fileToUpload);
+
                     sendMessage(_channel, _helpString + result);
                 }
             }
@@ -133,6 +135,42 @@ public class CartoonStripBot extends PircBot{
             _senders.clear();
         }
 
+    }
+
+    /**
+     * Uploads the generated file to an FTP server defined in bot.ini
+     */
+    private void uploadToFTP(File file) throws IOException {
+        String ftpHost = _config.getProperty("ftpHost");
+        String ftpUser = _config.getProperty("ftpUser");
+        String ftpPass = _config.getProperty("ftpPass");
+        String ftpDir  = _config.getProperty("ftpDir", "");
+
+        if (ftpHost == null || ftpUser == null || ftpPass == null) {
+            System.out.println("FTP configuration missing in bot.ini, skipping upload.");
+            return;
+        }
+
+        if (!ftpDir.isEmpty() && !ftpDir.endsWith("/")) {
+            ftpDir += "/";
+        }
+
+        String ftpUrl = String.format("ftp://%s:%s@%s/%s%s;type=i", 
+                ftpUser, ftpPass, ftpHost, ftpDir, file.getName());
+
+        URL url = new URL(ftpUrl);
+        URLConnection conn = url.openConnection();
+        
+        try (OutputStream os = conn.getOutputStream();
+             FileInputStream fis = new FileInputStream(file)) {
+            
+            byte[] buffer = new byte[4096];
+            int bytesRead;
+            while ((bytesRead = fis.read(buffer)) != -1) {
+                os.write(buffer, 0, bytesRead);
+            }
+        }
+        System.out.println("FTP Upload Successful: " + file.getName());
     }
           
     public static void main(String[] args) throws Exception {
@@ -145,7 +183,7 @@ public class CartoonStripBot extends PircBot{
         }
         String channel = p.getProperty("channel");
         String triggers = p.getProperty("triggers");
-        CartoonStripBot bot = new CartoonStripBot(outputDirectory, p.getProperty("helpString"), channel, triggers);
+        CartoonStripBot bot = new CartoonStripBot(outputDirectory, p.getProperty("helpString"), channel, triggers, p);
         bot.setVerbose(true);
         bot.setName(p.getProperty("nick"));
         bot.setLogin(p.getProperty("login"));
@@ -157,6 +195,7 @@ public class CartoonStripBot extends PircBot{
     private String _helpString;
     private String _channel;
     private String _triggers;
+    private Properties _config;
     private ArrayList<String> _quotes = new ArrayList<String>();
     private ArrayList<String> _senders = new ArrayList<String>();
 }
