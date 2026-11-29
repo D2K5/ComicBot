@@ -1,0 +1,13 @@
+[Unit]
+Description=Text Bot
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/root/comicbot
+ExecStart=java -classpath .:./pircbot/pircbot-1.5.0.jar CartoonStripBot
+Restart=always
+
+[Install]
+WantedBy=multi-user.target   
